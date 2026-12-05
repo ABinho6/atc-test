@@ -17,50 +17,63 @@ h1{font-size:22px;margin:4px 0 12px}h2{font-size:15px;color:var(--mut);margin:18
 button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:13px 14px;width:100%;text-align:left;margin-bottom:8px}
 button.p{background:var(--ac);color:#fff;border:0;text-align:center;font-weight:600}
 .row{display:flex;gap:8px}.row button{text-align:center}
-.t{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.t{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px}
 .t input{width:22px;height:22px}.bar{height:6px;background:var(--bd);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
 .s{font-size:13px;color:var(--mut)}.q{font-size:18px;font-weight:600;margin:10px 0 14px}
 .o.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,var(--card))}.o.ko{border-color:var(--ko);background:color-mix(in srgb,var(--ko) 18%,var(--card))}
+.L{display:inline-block;width:22px;font-weight:700;color:var(--mut)}
 textarea{width:100%;height:90px;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:8px;font-size:12px}
 </style></head><body><div id="app"></div>
-<script src="questions.js"></script>
+<script src="bank.js"></script><script src="questions.js"></script>
 <script>
 const K="atc-test-v1",$=s=>document.getElementById(s);
-let S=JSON.parse(localStorage.getItem(K)||'{"st":{},"sel":[1,2,3,4,5,6,7,8,9,10]}');
+let S=JSON.parse(localStorage.getItem(K)||'{}');
+S.st=S.st||{};S.sel=S.sel||[1,2,3,4,5,6,7,8,9,10];S.src=S.src||{B:true,M:false};
+// migración: ids numéricos antiguos -> "M"+n
+for(const k of Object.keys(S.st))if(/^\d+$/.test(k)){S.st["M"+k]=S.st[k];delete S.st[k]}
 const save=()=>localStorage.setItem(K,JSON.stringify(S));
-const id=i=>i;let sess=null;
+// banco unificado: [id, tema, enunciado, opciones, correcta, barajar]
+const ALL=[];
+B.forEach((q,i)=>ALL.push(["B"+i,q[0],q[1],q[2],q[3],false]));
+Q.forEach((q,i)=>ALL.push(["M"+i,q[0],q[1],q.slice(2),0,true]));
 const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
-function pick(n,onlyFail){
-  let pool=Q.map((q,i)=>i).filter(i=>S.sel.includes(Q[i][0]));
-  if(onlyFail)pool=pool.filter(i=>(S.st[i]||{ko:0}).ko>0&&(S.st[i].ok||0)<(S.st[i].ko||0)+2);
-  const w=pool.map(i=>{const s=S.st[i]||{ok:0,ko:0};return Math.max(1,1+3*s.ko-s.ok)+(s.ok+s.ko==0?2:0)});
-  const out=[];const p=[...pool],ww=[...w];
-  while(out.length<n&&p.length){let r=Math.random()*ww.reduce((a,b)=>a+b,0),k=0;while(r>ww[k]){r-=ww[k];k++;if(k>=p.length-1)break}out.push(p.splice(k,1)[0]);ww.splice(k,1)}
+const avail=()=>ALL.filter(q=>S.sel.includes(q[1])&&S.src[q[0][0]]);
+let sess=null;
+function pick(n,f){
+  let pool=avail();
+  if(f)pool=pool.filter(q=>{const s=S.st[q[0]]||{};return s.ko>0&&(s.ok||0)<s.ko+2});
+  const w=pool.map(q=>{const s=S.st[q[0]]||{ok:0,ko:0};return Math.max(1,1+3*s.ko-s.ok)+(s.ok+s.ko==0?2:0)});
+  const out=[],p=[...pool];
+  while(out.length<n&&p.length){let r=Math.random()*w.reduce((a,b)=>a+b,0),k=0;while(k<p.length-1&&r>w[k]){r-=w[k];k++}out.push(p.splice(k,1)[0]);w.splice(k,1)}
   return out;
 }
 function home(){
   const rows=Object.keys(TEMAS).map(t=>{
-    const ids=Q.map((q,i)=>i).filter(i=>Q[i][0]==t),done=ids.filter(i=>(S.st[i]||{}).ok>0).length,fails=ids.filter(i=>(S.st[i]||{}).ko>0).length;
-    return `<div class="t"><label><input type="checkbox" ${S.sel.includes(+t)?'checked':''} onchange="tog(${t})"> ${t}. ${TEMAS[t]}</label><span class="s">${done}/${ids.length}${fails?' · ✗'+fails:''}</span></div><div class="bar" style="margin-bottom:10px"><i style="width:${done/ids.length*100}%"></i></div>`}).join('');
-  const nf=Object.values(S.st).filter(s=>s.ko>0).length;
+    const ids=ALL.filter(q=>q[1]==t&&S.src[q[0][0]]),done=ids.filter(q=>(S.st[q[0]]||{}).ok>0).length,fails=ids.filter(q=>(S.st[q[0]]||{}).ko>0).length;
+    return `<div class="t"><label><input type="checkbox" ${S.sel.includes(+t)?'checked':''} onchange="tog(${t})"> ${t}. ${TEMAS[t]}</label><span class="s">${done}/${ids.length}${fails?' · ✗'+fails:''}</span></div><div class="bar" style="margin-bottom:10px"><i style="width:${ids.length?done/ids.length*100:0}%"></i></div>`}).join('');
+  const nf=ALL.filter(q=>(S.st[q[0]]||{}).ko>0).length;
   $('app').innerHTML=`<h1>✈️ ATC Test</h1><div class="card">${rows}</div>
+  <div class="card"><div class="t"><label><input type="checkbox" ${S.src.B?'checked':''} onchange="src('B')"> Banco tipo examen (${B.length})</label></div>
+  <div class="t"><label><input type="checkbox" ${S.src.M?'checked':''} onchange="src('M')"> Memorización: códigos y datos (${Q.length})</label></div></div>
   <button class="p" onclick="start(10)">Test de 10</button>
-  <div class="row"><button onclick="start(25)">25 preguntas</button><button onclick="start(50)">50 preguntas</button></div>
+  <div class="row"><button onclick="start(25)">25 preguntas</button><button onclick="start(50)">50 preguntas</button><button onclick="start(100)">100</button></div>
   <button onclick="start(10,true)">Repasar falladas (${nf})</button>
   <h2>Copia de seguridad</h2><div class="card"><div class="s" style="margin-bottom:6px">Copia este texto para guardar tu progreso o pégalo para restaurarlo.</div>
-  <textarea id="bk">${JSON.stringify(S)}</textarea><div class="row" style="margin-top:8px"><button onclick="imp()">Importar</button><button onclick="if(confirm('¿Borrar todo el progreso?')){S={st:{},sel:S.sel};save();home()}">Reiniciar</button></div></div>
-  <div class="s" style="text-align:center">${Q.length} preguntas</div>`;
+  <textarea id="bk">${JSON.stringify(S)}</textarea><div class="row" style="margin-top:8px"><button onclick="imp()">Importar</button><button onclick="if(confirm('¿Borrar todo el progreso?')){S.st={};save();home()}">Reiniciar</button></div></div>
+  <div class="s" style="text-align:center">${avail().length} preguntas disponibles</div>`;
 }
-function tog(t){S.sel=S.sel.includes(t)?S.sel.filter(x=>x!=t):[...S.sel,t];save()}
-function imp(){try{const d=JSON.parse($('bk').value);if(!d.st)throw 0;S=d;save();home()}catch(e){alert('Texto no válido')}}
-function start(n,f){const ids=pick(n,f);if(!ids.length){alert(f?'No tienes falladas pendientes':'Selecciona algún tema');return}sess={ids,i:0,ok:0};ask()}
+function tog(t){S.sel=S.sel.includes(t)?S.sel.filter(x=>x!=t):[...S.sel,t];save();home()}
+function src(k){S.src[k]=!S.src[k];save();home()}
+function imp(){try{const d=JSON.parse($('bk').value);if(!d.st)throw 0;S=d;S.src=S.src||{B:true,M:false};save();home()}catch(e){alert('Texto no válido')}}
+function start(n,f){const ids=pick(n,f);if(!ids.length){alert(f?'No tienes falladas pendientes':'Selecciona algún tema y fuente');return}sess={ids,i:0,ok:0};ask()}
 function ask(){
-  const i=sess.ids[sess.i],q=Q[i],opts=sh(q.slice(2).map((t,k)=>[t,k==0]));
-  $('app').innerHTML=`<div class="s">${sess.i+1}/${sess.ids.length} · ${TEMAS[q[0]]}</div><div class="q">${q[1]}</div>`+opts.map((o,k)=>`<button class="o" data-k="${k}">${o[0]}</button>`).join('')+'<div id="nx"></div>';
+  const q=sess.ids[sess.i];
+  let opts=q[3].map((t,k)=>[t,k==q[4]]);if(q[5])opts=sh(opts);
+  $('app').innerHTML=`<div class="s">${sess.i+1}/${sess.ids.length} · ${TEMAS[q[1]]}</div><div class="q">${q[2]}</div>`+opts.map((o,k)=>`<button class="o"><span class="L">${'abcd'[k]}.</span>${o[0]}</button>`).join('')+'<div id="nx"></div>';
   document.querySelectorAll('.o').forEach((b,k)=>b.onclick=()=>{
     document.querySelectorAll('.o').forEach((x,j)=>{x.disabled=true;if(opts[j][1])x.classList.add('ok')});
     const good=opts[k][1];if(!good)b.classList.add('ko');
-    const s=S.st[i]||(S.st[i]={ok:0,ko:0});good?(s.ok++,sess.ok++):s.ko++;save();
+    const s=S.st[q[0]]||(S.st[q[0]]={ok:0,ko:0});good?(s.ok++,sess.ok++):s.ko++;save();
     $('nx').innerHTML=`<button class="p" onclick="nxt()">${sess.i+1<sess.ids.length?'Siguiente':'Ver resultado'}</button>`});
 }
 function nxt(){sess.i++;if(sess.i<sess.ids.length)ask();else $('app').innerHTML=`<h1>Resultado</h1><div class="card"><div class="q">${sess.ok} / ${sess.ids.length}</div><div class="s">${Math.round(sess.ok/sess.ids.length*100)}% de aciertos</div></div><button class="p" onclick="home()">Volver al inicio</button>`}
