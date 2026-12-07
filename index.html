@@ -22,61 +22,79 @@ button.p{background:var(--ac);color:#fff;border:0;text-align:center;font-weight:
 .s{font-size:13px;color:var(--mut)}.q{font-size:18px;font-weight:600;margin:10px 0 14px}
 .o.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,var(--card))}.o.ko{border-color:var(--ko);background:color-mix(in srgb,var(--ko) 18%,var(--card))}
 .L{display:inline-block;width:22px;font-weight:700;color:var(--mut)}
+nav{display:flex;gap:8px;margin-bottom:14px}nav button{text-align:center;margin:0;font-weight:600}nav button.on{background:var(--ac);color:#fff;border:0}
 textarea{width:100%;height:90px;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:8px;font-size:12px}
 </style></head><body><div id="app"></div>
 <script src="bank.js"></script><script src="questions.js"></script>
 <script>
 const K="atc-test-v1",$=s=>document.getElementById(s);
+const KIND={B:{n:"Examen",d:"Banco tipo examen, con las opciones en su orden original",pool:B.length},M:{n:"Memorización",d:"Códigos, matrículas, designadores y datos para aprender de memoria",pool:Q.length}};
 let S=JSON.parse(localStorage.getItem(K)||'{}');
-S.st=S.st||{};S.sel=S.sel||[1,2,3,4,5,6,7,8,9,10];S.src=S.src||{B:true,M:false};
-// migración: ids numéricos antiguos -> "M"+n
+S.st=S.st||{};S.tab=S.tab||"B";
+const T10=[1,2,3,4,5,6,7,8,9,10];
+if(Array.isArray(S.sel))S.sel={B:S.sel,M:S.sel};
+S.sel=S.sel||{};S.sel.B=S.sel.B||[...T10];S.sel.M=S.sel.M||[...T10];
 for(const k of Object.keys(S.st))if(/^\d+$/.test(k)){S.st["M"+k]=S.st[k];delete S.st[k]}
 const save=()=>localStorage.setItem(K,JSON.stringify(S));
-// banco unificado: [id, tema, enunciado, opciones, correcta, barajar]
+// [id, tema, enunciado, opciones, correcta, barajar]
 const ALL=[];
 B.forEach((q,i)=>ALL.push(["B"+i,q[0],q[1],q[2],q[3],false]));
 Q.forEach((q,i)=>ALL.push(["M"+i,q[0],q[1],q.slice(2),0,true]));
 const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
-const avail=()=>ALL.filter(q=>S.sel.includes(q[1])&&S.src[q[0][0]]);
+const ofKind=k=>ALL.filter(q=>q[0][0]==k);
+const avail=k=>ofKind(k).filter(q=>S.sel[k].includes(q[1]));
+const failed=k=>ofKind(k).filter(q=>(S.st[q[0]]||{}).ko>0);
 let sess=null;
-function pick(n,f){
-  let pool=avail();
+function pick(k,n,f){
+  let pool=avail(k);
   if(f)pool=pool.filter(q=>{const s=S.st[q[0]]||{};return s.ko>0&&(s.ok||0)<s.ko+2});
   const w=pool.map(q=>{const s=S.st[q[0]]||{ok:0,ko:0};return Math.max(1,1+3*s.ko-s.ok)+(s.ok+s.ko==0?2:0)});
   const out=[],p=[...pool];
-  while(out.length<n&&p.length){let r=Math.random()*w.reduce((a,b)=>a+b,0),k=0;while(k<p.length-1&&r>w[k]){r-=w[k];k++}out.push(p.splice(k,1)[0]);w.splice(k,1)}
+  while(out.length<n&&p.length){let r=Math.random()*w.reduce((a,b)=>a+b,0),j=0;while(j<p.length-1&&r>w[j]){r-=w[j];j++}out.push(p.splice(j,1)[0]);w.splice(j,1)}
   return out;
 }
+// ---- pantalla de inicio (una por tipo de pregunta) ----
 function home(){
+  const k=S.tab,ids=ofKind(k);
   const rows=Object.keys(TEMAS).map(t=>{
-    const ids=ALL.filter(q=>q[1]==t&&S.src[q[0][0]]),done=ids.filter(q=>(S.st[q[0]]||{}).ok>0).length,fails=ids.filter(q=>(S.st[q[0]]||{}).ko>0).length;
-    return `<div class="t"><label><input type="checkbox" ${S.sel.includes(+t)?'checked':''} onchange="tog(${t})"> ${t}. ${TEMAS[t]}</label><span class="s">${done}/${ids.length}${fails?' · ✗'+fails:''}</span></div><div class="bar" style="margin-bottom:10px"><i style="width:${ids.length?done/ids.length*100:0}%"></i></div>`}).join('');
-  const nf=ALL.filter(q=>(S.st[q[0]]||{}).ko>0).length;
-  $('app').innerHTML=`<h1>✈️ ATC Test</h1><div class="card">${rows}</div>
-  <div class="card"><div class="t"><label><input type="checkbox" ${S.src.B?'checked':''} onchange="src('B')"> Banco tipo examen (${B.length})</label></div>
-  <div class="t"><label><input type="checkbox" ${S.src.M?'checked':''} onchange="src('M')"> Memorización: códigos y datos (${Q.length})</label></div></div>
+    const g=ids.filter(q=>q[1]==t);if(!g.length)return"";
+    const done=g.filter(q=>(S.st[q[0]]||{}).ok>0).length,fails=g.filter(q=>(S.st[q[0]]||{}).ko>0).length;
+    return `<div class="t"><label><input type="checkbox" ${S.sel[k].includes(+t)?'checked':''} onchange="tog(${t})"> ${t}. ${TEMAS[t]}</label><span class="s">${done}/${g.length}${fails?' · ✗'+fails:''}</span></div><div class="bar" style="margin-bottom:10px"><i style="width:${done/g.length*100}%"></i></div>`}).join('');
+  $('app').innerHTML=`<h1>✈️ ATC Test</h1>
+  <nav>${Object.keys(KIND).map(x=>`<button class="${x==k?'on':''}" onclick="tab('${x}')">${KIND[x].n}</button>`).join('')}</nav>
+  <div class="s" style="margin-bottom:10px">${KIND[k].d}</div>
+  <div class="card">${rows}</div>
   <button class="p" onclick="start(10)">Test de 10</button>
-  <div class="row"><button onclick="start(25)">25 preguntas</button><button onclick="start(50)">50 preguntas</button><button onclick="start(100)">100</button></div>
-  <button onclick="start(10,true)">Repasar falladas (${nf})</button>
-  <h2>Copia de seguridad</h2><div class="card"><div class="s" style="margin-bottom:6px">Copia este texto para guardar tu progreso o pégalo para restaurarlo.</div>
-  <textarea id="bk">${JSON.stringify(S)}</textarea><div class="row" style="margin-top:8px"><button onclick="imp()">Importar</button><button onclick="if(confirm('¿Borrar todo el progreso?')){S.st={};save();home()}">Reiniciar</button></div></div>
-  <div class="s" style="text-align:center">${avail().length} preguntas disponibles</div>`;
+  <div class="row"><button onclick="start(25)">25</button><button onclick="start(50)">50</button><button onclick="start(100)">100</button></div>
+  <button onclick="start(10,true)">Repasar falladas (${failed(k).length})</button>
+  <h2>Copia de seguridad</h2><div class="card"><div class="s" style="margin-bottom:6px">Copia este texto para guardar tu progreso (de las dos pantallas) o pégalo para restaurarlo.</div>
+  <textarea id="bk">${JSON.stringify(S)}</textarea><div class="row" style="margin-top:8px"><button onclick="imp()">Importar</button><button onclick="if(confirm('¿Borrar el progreso de ${KIND[k].n}?')){ofKind(k).forEach(q=>delete S.st[q[0]]);save();home()}">Reiniciar ${KIND[k].n}</button></div></div>
+  <div class="s" style="text-align:center">${avail(k).length} de ${ids.length} preguntas seleccionadas</div>`;
 }
-function tog(t){S.sel=S.sel.includes(t)?S.sel.filter(x=>x!=t):[...S.sel,t];save();home()}
-function src(k){S.src[k]=!S.src[k];save();home()}
-function imp(){try{const d=JSON.parse($('bk').value);if(!d.st)throw 0;S=d;S.src=S.src||{B:true,M:false};save();home()}catch(e){alert('Texto no válido')}}
-function start(n,f){const ids=pick(n,f);if(!ids.length){alert(f?'No tienes falladas pendientes':'Selecciona algún tema y fuente');return}sess={ids,i:0,ok:0};ask()}
+function tab(k){S.tab=k;save();home()}
+function tog(t){const a=S.sel[S.tab];S.sel[S.tab]=a.includes(t)?a.filter(x=>x!=t):[...a,t];save();home()}
+function imp(){try{const d=JSON.parse($('bk').value);if(!d.st)throw 0;S=d;S.tab=S.tab||"B";if(Array.isArray(S.sel))S.sel={B:S.sel,M:S.sel};S.sel=S.sel||{};S.sel.B=S.sel.B||[...T10];S.sel.M=S.sel.M||[...T10];save();home()}catch(e){alert('Texto no válido')}}
+// ---- función común: muestra y corrige una pregunta, sea de examen o de memorización ----
+function renderQ(q,header,onDone){
+  let opts=q[3].map((t,i)=>[t,i==q[4]]);if(q[5])opts=sh(opts);
+  $('app').innerHTML=`<div class="s">${header}</div><div class="q">${q[2]}</div>`+opts.map((o,i)=>`<button class="o"><span class="L">${'abcd'[i]}.</span>${o[0]}</button>`).join('')+'<div id="nx"></div>';
+  document.querySelectorAll('.o').forEach((b,i)=>b.onclick=()=>{
+    document.querySelectorAll('.o').forEach((x,j)=>{x.disabled=true;if(opts[j][1])x.classList.add('ok')});
+    const good=opts[i][1];if(!good)b.classList.add('ko');
+    const s=S.st[q[0]]||(S.st[q[0]]={ok:0,ko:0});good?s.ok++:s.ko++;save();onDone(good)});
+}
+function start(n,f){
+  const ids=pick(S.tab,n,f);
+  if(!ids.length){alert(f?'No tienes falladas pendientes':'Selecciona algún tema');return}
+  sess={k:S.tab,ids,i:0,ok:0};ask();
+}
 function ask(){
   const q=sess.ids[sess.i];
-  let opts=q[3].map((t,k)=>[t,k==q[4]]);if(q[5])opts=sh(opts);
-  $('app').innerHTML=`<div class="s">${sess.i+1}/${sess.ids.length} · ${TEMAS[q[1]]}</div><div class="q">${q[2]}</div>`+opts.map((o,k)=>`<button class="o"><span class="L">${'abcd'[k]}.</span>${o[0]}</button>`).join('')+'<div id="nx"></div>';
-  document.querySelectorAll('.o').forEach((b,k)=>b.onclick=()=>{
-    document.querySelectorAll('.o').forEach((x,j)=>{x.disabled=true;if(opts[j][1])x.classList.add('ok')});
-    const good=opts[k][1];if(!good)b.classList.add('ko');
-    const s=S.st[q[0]]||(S.st[q[0]]={ok:0,ko:0});good?(s.ok++,sess.ok++):s.ko++;save();
+  renderQ(q,`${KIND[sess.k].n} · ${sess.i+1}/${sess.ids.length} · ${TEMAS[q[1]]}`,good=>{
+    if(good)sess.ok++;
     $('nx').innerHTML=`<button class="p" onclick="nxt()">${sess.i+1<sess.ids.length?'Siguiente':'Ver resultado'}</button>`});
 }
-function nxt(){sess.i++;if(sess.i<sess.ids.length)ask();else $('app').innerHTML=`<h1>Resultado</h1><div class="card"><div class="q">${sess.ok} / ${sess.ids.length}</div><div class="s">${Math.round(sess.ok/sess.ids.length*100)}% de aciertos</div></div><button class="p" onclick="home()">Volver al inicio</button>`}
+function nxt(){sess.i++;if(sess.i<sess.ids.length)ask();else $('app').innerHTML=`<h1>Resultado</h1><div class="card"><div class="s">${KIND[sess.k].n}</div><div class="q">${sess.ok} / ${sess.ids.length}</div><div class="s">${Math.round(sess.ok/sess.ids.length*100)}% de aciertos</div></div><button class="p" onclick="home()">Volver al inicio</button>`}
 home();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
