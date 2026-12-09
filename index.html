@@ -68,9 +68,10 @@ function home(){
   <div class="row"><button onclick="start(25)">25</button><button onclick="start(50)">50</button><button onclick="start(100)">100</button></div>
   <button onclick="start(10,true)">Repasar falladas (${failed(k).length})</button>
   <h2>Copia de seguridad</h2><div class="card"><div class="s" style="margin-bottom:6px">Copia este texto para guardar tu progreso (de las dos pantallas) o pégalo para restaurarlo.</div>
-  <textarea id="bk">${JSON.stringify(S)}</textarea><div class="row" style="margin-top:8px"><button onclick="imp()">Importar</button><button onclick="if(confirm('¿Borrar el progreso de ${KIND[k].n}?')){ofKind(k).forEach(q=>delete S.st[q[0]]);save();home()}">Reiniciar ${KIND[k].n}</button></div></div>
+  <textarea id="bk">${JSON.stringify(S)}</textarea><div class="row" style="margin-top:8px"><button onclick="imp()">Importar</button><button onclick="reiniciar('${k}')">Reiniciar ${KIND[k].n}</button></div></div>
   <div class="s" style="text-align:center">${avail(k).length} de ${ids.length} preguntas seleccionadas</div>`;
 }
+function reiniciar(k){if(!confirm('¿Borrar el progreso de '+KIND[k].n+'?'))return;ofKind(k).forEach(q=>{delete S.st[q[0]]});save();home()}
 function tab(k){S.tab=k;save();home()}
 function tog(t){const a=S.sel[S.tab];S.sel[S.tab]=a.includes(t)?a.filter(x=>x!=t):[...a,t];save();home()}
 function imp(){try{const d=JSON.parse($('bk').value);if(!d.st)throw 0;S=d;S.tab=S.tab||"B";if(Array.isArray(S.sel))S.sel={B:S.sel,M:S.sel};S.sel=S.sel||{};S.sel.B=S.sel.B||[...T10];S.sel.M=S.sel.M||[...T10];save();home()}catch(e){alert('Texto no válido')}}
@@ -86,15 +87,18 @@ function renderQ(q,header,onDone){
 function start(n,f){
   const ids=pick(S.tab,n,f);
   if(!ids.length){alert(f?'No tienes falladas pendientes':'Selecciona algún tema');return}
-  sess={k:S.tab,ids,i:0,ok:0};ask();
+  sess={k:S.tab,ids,i:0,ok:0,ko:0};ask();
 }
 function ask(){
   const q=sess.ids[sess.i];
   renderQ(q,`${KIND[sess.k].n} · ${sess.i+1}/${sess.ids.length} · ${TEMAS[q[1]]}`,good=>{
-    if(good)sess.ok++;
+    if(good)sess.ok++;else sess.ko++;
     $('nx').innerHTML=`<button class="p" onclick="nxt()">${sess.i+1<sess.ids.length?'Siguiente':'Ver resultado'}</button>`});
 }
-function nxt(){sess.i++;if(sess.i<sess.ids.length)ask();else $('app').innerHTML=`<h1>Resultado</h1><div class="card"><div class="s">${KIND[sess.k].n}</div><div class="q">${sess.ok} / ${sess.ids.length}</div><div class="s">${Math.round(sess.ok/sess.ids.length*100)}% de aciertos</div></div><button class="p" onclick="home()">Volver al inicio</button>`}
+function nxt(){sess.i++;if(sess.i<sess.ids.length)ask();else fin()}
+function fin(){
+  const n=sess.ids.length,nota=Math.max(0,(sess.ok-sess.ko/3)/n*10);
+  $('app').innerHTML=`<h1>Resultado</h1><div class="card"><div class="s">${KIND[sess.k].n}</div><div class="q" style="font-size:34px">${nota.toFixed(2).replace('.',',')} / 10</div><div class="s">${sess.ok} aciertos · ${sess.ko} fallos (cada fallo resta 1/3) · ${n} preguntas</div></div><button class="p" onclick="home()">Volver al inicio</button>`}
 home();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
